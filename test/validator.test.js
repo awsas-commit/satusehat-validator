@@ -1,11 +1,69 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { explainOperationOutcome, validateResource } from "../src/index.js";
 
 async function example(name) {
   return JSON.parse(await readFile(new URL(`../examples/${name}`, import.meta.url), "utf8"));
 }
+
+function runCli(...args) {
+  const cli = fileURLToPath(new URL("../bin/cli.js", import.meta.url));
+  return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+}
+
+test("CLI checks only JSON files directly in a folder and reports a combined result", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "satusehat-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const clean = join(dir, "a.json");
+  const invalid = join(dir, "b.json");
+  await writeFile(invalid, "{}");
+  await writeFile(clean, JSON.stringify({ resourceType: "Organization", name: "Contoh" }));
+  await writeFile(join(dir, "notes.txt"), "not JSON");
+  await mkdir(join(dir, "nested"));
+  await writeFile(join(dir, "nested", "ignored.json"), "{}");
+
+  const text = runCli(dir);
+  assert.equal(text.status, 1);
+  assert.ok(text.stdout.includes(clean));
+  assert.ok(text.stdout.includes(invalid));
+  assert.match(text.stdout, /Total: 2 hasil, 1 dengan error/);
+
+  const json = runCli("--json", dir);
+  assert.equal(json.status, 1);
+  const report = JSON.parse(json.stdout);
+  assert.deepEqual(report.map((entry) => entry.file), [clean, invalid]);
+  assert.deepEqual(report[0].issues, []);
+  assert.ok(report[1].issues.some((issue) => issue.severity === "error"));
+});
+
+test("CLI reports empty folders instead of passing CI without checking any files", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "satusehat-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const result = runCli("--json", dir);
+  assert.equal(result.status, 1);
+  assert.match(JSON.parse(result.stdout)[0].error, /\.json/);
+});
+
+test("CLI accepts warning-only folders and continues after unreadable JSON", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "satusehat-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, "warning.json"), JSON.stringify({ resourceType: "Organization" }));
+  const warnings = runCli(dir);
+  assert.equal(warnings.status, 0);
+  assert.match(warnings.stdout, /0 error, 1 peringatan/);
+
+  await writeFile(join(dir, "broken.json"), "{");
+  const json = runCli("--json", dir);
+  assert.equal(json.status, 1);
+  const report = JSON.parse(json.stdout);
+  assert.match(report[0].error, /JSON/);
+  assert.equal(report[1].issues[0].severity, "warning");
+});
 
 test("valid Encounter passes clean", async () => {
   assert.deepEqual(validateResource(await example("encounter-valid.json")), []);

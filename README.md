@@ -44,7 +44,11 @@ node ./bin/cli.js examples/encounter-invalid.json
 node ./bin/cli.js examples/encounter-valid.json
 node ./bin/cli.js --explain examples/operation-outcome.json
 node ./bin/cli.js --json payload.json
+node ./bin/cli.js examples/
+node ./bin/cli.js --json examples/
 ```
+
+Untuk folder, CLI memeriksa file `.json` langsung di dalamnya, tanpa masuk ke subfolder. Output teks berisi ringkasan per file dan hasil gabungan. Gunakan `--json` untuk laporan lengkap. Folder tanpa file `.json` dianggap error.
 
 CLI keluar dengan kode 1 bila ada error, jadi bisa dipasang di CI sebelum payload contoh atau fixture integrasi berubah.
 
@@ -75,13 +79,14 @@ Aturan ada di `src/rules.js`, mesin pemeriksa di `src/index.js`, penjelas Operat
 
 - Cakupan resource use-case rawat jalan, rawat inap, dan farmasi sesuai dokumentasi SATUSEHAT.
 - Pemeriksaan coding terminologi yang sering salah: ICD-10, ICD-9-CM, LOINC, kode kelas Encounter.
-- Mode folder untuk memeriksa banyak file fixture sekaligus di CI.
 - Contoh integrasi dengan SDK SATUSEHAT yang sudah ada, tanpa menggantikan SDK tersebut.
 - Dokumentasi aturan per resource dengan tautan sumber resmi.
 
 ## English summary
 
 Offline pre-flight checker for SATUSEHAT (Indonesia national health platform) FHIR R4 payloads. It catches missing required elements, invalid enum values, malformed references, unresolved Bundle references, NIK identifier mistakes, and timezone problems before you POST, and explains SATUSEHAT `OperationOutcome` rejections in plain Indonesian. It is not an official Kemenkes tool and not a full ID Core profile validator.
+
+Run `node ./bin/cli.js examples/` to check the folder's `.json` files in name order, without visiting subfolders. The CLI prints a summary per file and a combined result. Use `node ./bin/cli.js --json examples/` for the full array of reports. Errors or a folder with no JSON files return exit code 1; clean or warning-only results return 0.
 
 ## Lisensi
 
